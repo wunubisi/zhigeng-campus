@@ -14,4 +14,4 @@ artifacts/
 *.aab
 *.keystore
 *.jks
-!release/zhigeng-campus-0.1.1-debug.apk
+!release/zhigeng-campus-*.apk

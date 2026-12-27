@@ -21,7 +21,7 @@ enum class ChangeField { DEADLINE, STATUS, REQUIREMENT }
 
 enum class ProposalStatus { PENDING, CONFIRMED, REJECTED, SUPERSEDED }
 
-enum class EventType { TASK_CREATED, PROPOSAL_CONFIRMED, PROPOSAL_REJECTED, STATUS_CHANGED, UNDO_CONFIRM }
+enum class EventType { TASK_CREATED, PROPOSAL_CONFIRMED, PROPOSAL_REJECTED, STATUS_CHANGED, UNDO_CONFIRM, TASK_DELETED }
 
 data class Task(
     val id: String,
@@ -33,6 +33,20 @@ data class Task(
     val origin: String = "USER",
     val createdAt: Long,
     val updatedAt: Long,
+    /** 同一项平台作业再次同步时，用它认回原来的本地条目。 */
+    val sourceKey: String? = null,
+    val sourceUrl: String? = null,
+    /** 平台页面上看到的提交状态；null 表示平台没有给出。它和用户自己的进度分开。 */
+    val platformSubmitted: Boolean? = null,
+)
+
+/** 平台连接与最近一次同步的状态；凭据本身不进入这份可序列化状态。 */
+data class PlatformLink(
+    val connected: Boolean = false,
+    val syncing: Boolean = false,
+    val lastSyncAt: Long? = null,
+    val lastCount: Int = 0,
+    val lastError: String? = null,
 )
 
 /** 用户提供的通知原文。证据引文必须能在原文中找到。 */
@@ -86,6 +100,8 @@ data class AppState(
     val proposals: List<ChangeProposal> = emptyList(),
     val events: List<AuditEvent> = emptyList(),
     val demoMode: Boolean = false,
+    val dismissedSourceKeys: Set<String> = emptySet(),
+    val platforms: Map<String, PlatformLink> = emptyMap(),
 )
 
 sealed interface AddNoticeResult {

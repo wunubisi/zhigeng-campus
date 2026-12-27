@@ -8,7 +8,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.zhigeng.app.data.AppRepository
+import com.zhigeng.app.data.platform.PlatformAuthException
+import com.zhigeng.app.data.platform.PlatformCredentialStore
+import com.zhigeng.app.data.platform.PlatformException
+import com.zhigeng.app.data.platform.SourcePlatform
 import com.zhigeng.app.domain.NoticeParser
 import com.zhigeng.app.domain.ParsedChange
 import com.zhigeng.app.model.AddNoticeResult
@@ -16,6 +21,7 @@ import com.zhigeng.app.model.TaskStatus
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 
 sealed interface Screen {
     data object Home : Screen
@@ -24,6 +30,9 @@ sealed interface Screen {
     data class TaskDetail(val taskId: String) : Screen
     data object AddTask : Screen
     data class AddNotice(val taskId: String) : Screen
+    data object Platforms : Screen
+    data object Memo : Screen
+    data class PlatformLogin(val platform: SourcePlatform) : Screen
 }
 
 data class UiMessage(
@@ -36,6 +45,7 @@ data class UiMessage(
 class ZhiGengViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = AppRepository(application)
     private val parser = NoticeParser()
+    private val credentialStore = PlatformCredentialStore(application)
     val state = repository.state
 
     var screen by mutableStateOf<Screen>(Screen.Home)
@@ -62,7 +72,7 @@ class ZhiGengViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(target: Screen) {
-        if (target !in listOf<Screen>(Screen.Home, Screen.Inbox, Screen.History)) return
+        if (target !in listOf<Screen>(Screen.Home, Screen.Platforms, Screen.Memo)) return
         backStack.clear()
         backStack.add(target)
         screen = target
@@ -72,6 +82,92 @@ class ZhiGengViewModel(application: Application) : AndroidViewModel(application)
     fun openInbox() = selectTab(Screen.Inbox)
     fun openAddTask() = navigate(Screen.AddTask)
     fun openAddNotice(taskId: String) = navigate(Screen.AddNotice(taskId))
+    fun openPlatformLogin(platform: SourcePlatform) = navigate(Screen.PlatformLogin(platform))
+
+    fun connectPlatform(platform: SourcePlatform, cookie: String) {
+        if (!platform.available) {
+            _messages.tryEmit(UiMessage("${platform.label}暂未开放连接。"))
+            return
+        }
+        try {
+            credentialStore.save(platform, cookie)
+        } catch (e: Exception) {
+            _messages.tryEmit(UiMessage("登录态保存失败，请重试。"))
+            return
+        }
+        repository.setPlatformConnected(platform, true)
+        selectTab(Screen.Platforms)
+        _messages.tryEmit(UiMessage("${platform.label}已连接，开始同步。"))
+        syncPlatform(platform)
+    }
+
+    fun disconnectPlatform(platform: SourcePlatform) {
+        credentialStore.remove(platform)
+        repository.setPlatformConnected(platform, false)
+        _messages.tryEmit(UiMessage("已断开${platform.label}，已同步的作业保留在本机。"))
+    }
+
+    fun syncAllConnected(announce: Boolean = true) {
+        val connected = state.value.platforms
+            .filterValues { it.connected }
+            .keys
+            .mapNotNull(SourcePlatform::fromCode)
+        if (connected.isEmpty()) {
+            if (announce) _messages.tryEmit(UiMessage("还没有连接平台。"))
+            return
+        }
+        connected.forEach { syncPlatform(it) }
+    }
+
+    private var didAutoSync = false
+
+    fun refreshOnLaunch() {
+        if (didAutoSync) return
+        didAutoSync = true
+        syncAllConnected(announce = false)
+    }
+
+    fun syncPlatform(platform: SourcePlatform) {
+        if (!platform.available) return
+        if (state.value.platforms[platform.code]?.syncing == true) return
+        val cookie = credentialStore.get(platform)
+        if (cookie.isNullOrBlank()) {
+            repository.setPlatformConnected(platform, false)
+            repository.markPlatformError(platform, "登录已失效，请重新连接")
+            return
+        }
+        repository.setPlatformSyncing(platform, true)
+        viewModelScope.launch {
+            try {
+                val result = repository.syncPlatform(platform, cookie)
+                result.refreshedCookie?.let { refreshed ->
+                    runCatching { credentialStore.save(platform, refreshed) }
+                }
+                val prefix = "已同步${platform.label}：${result.assignments.size} 项"
+                _messages.tryEmit(UiMessage(if (result.warning != null) "$prefix（${result.warning}）" else prefix))
+            } catch (e: PlatformAuthException) {
+                credentialStore.remove(platform)
+                repository.setPlatformConnected(platform, false)
+                repository.markPlatformError(platform, e.message ?: "登录已过期，请重新连接")
+                _messages.tryEmit(UiMessage("${platform.label}登录已失效，请重新连接。"))
+            } catch (e: PlatformException) {
+                val message = e.message ?: "同步失败，请稍后再试"
+                repository.markPlatformError(platform, message)
+                _messages.tryEmit(UiMessage("${platform.label}：$message"))
+            } catch (e: Exception) {
+                repository.markPlatformError(platform, "同步失败，请稍后再试")
+                _messages.tryEmit(UiMessage("${platform.label}同步失败，请稍后再试。"))
+            }
+        }
+    }
+
+    fun deleteTask(taskId: String) {
+        val title = state.value.tasks.firstOrNull { it.id == taskId }?.title ?: return
+        if (!repository.deleteTask(taskId)) return
+        val current = screen
+        if (current is Screen.TaskDetail && current.taskId == taskId) back()
+        _messages.tryEmit(UiMessage("已移除“$title”。"))
+    }
 
     fun createTask(title: String, course: String, dueAt: Long?, requirement: String) {
         if (title.isBlank()) {
@@ -83,7 +179,7 @@ class ZhiGengViewModel(application: Application) : AndroidViewModel(application)
         if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
         backStack.add(Screen.TaskDetail(task.id))
         screen = Screen.TaskDetail(task.id)
-        _messages.tryEmit(UiMessage("任务已记在当前状态。之后收到变化，再逐条核对。"))
+        _messages.tryEmit(UiMessage("已记到备忘。"))
     }
 
     /**

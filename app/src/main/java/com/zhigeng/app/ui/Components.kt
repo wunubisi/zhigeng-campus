@@ -199,29 +199,49 @@ fun <T> SelectablePillRow(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    wrap: Boolean = false,
 ) {
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { (value, label) ->
-            val isSelected = value == selected
-            Surface(
-                selected = isSelected,
-                onClick = { onSelect(value) },
-                shape = RoundedCornerShape(50),
-                color = if (isSelected) Forest else SurfaceCream,
-                contentColor = if (isSelected) PureWhite else InkMuted,
-                border = if (isSelected) null else BorderStroke(1.dp, Hairline),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-                    maxLines = 1,
-                )
+    if (wrap) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (value, label) ->
+                        SelectablePill(value, label, value == selected, onSelect)
+                    }
+                }
             }
         }
+    } else {
+        Row(
+            modifier = modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (value, label) ->
+                SelectablePill(value, label, value == selected, onSelect)
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> SelectablePill(value: T, label: String, selected: Boolean, onSelect: (T) -> Unit) {
+    Surface(
+        selected = selected,
+        onClick = { onSelect(value) },
+        shape = RoundedCornerShape(50),
+        color = if (selected) Forest else SurfaceCream,
+        contentColor = if (selected) PureWhite else InkMuted,
+        border = if (selected) null else BorderStroke(1.dp, Hairline),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
+            maxLines = 1,
+        )
     }
 }
 

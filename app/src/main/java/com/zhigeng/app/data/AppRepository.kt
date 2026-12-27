@@ -13,9 +13,17 @@ import com.zhigeng.app.model.ChangeKind
 import com.zhigeng.app.model.ChangeProposal
 import com.zhigeng.app.model.EventType
 import com.zhigeng.app.model.Notice
+import com.zhigeng.app.model.PlatformLink
 import com.zhigeng.app.model.ProposalStatus
 import com.zhigeng.app.model.Task
 import com.zhigeng.app.model.TaskStatus
+import com.zhigeng.app.data.platform.PigaiClient
+import com.zhigeng.app.data.platform.PlatformAssignment
+import com.zhigeng.app.data.platform.PlatformSyncResult
+import com.zhigeng.app.data.platform.SourcePlatform
+import com.zhigeng.app.data.platform.TronclassClient
+import com.zhigeng.app.data.platform.UrlConnectionTransport
+import com.zhigeng.app.data.platform.YuketangClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,8 +40,8 @@ import java.util.UUID
  * 3. 确认时同一任务同一字段的其它待确认说法标为已覆盖，原始 Notice 永不删除；
  * 4. 最近一次成功确认可撤回，但若之后又发生其它决策或状态操作，就不允许越过它们撤回。
  *
- * 0.1 用带版本号的 JSON 存在 SharedPreferences（应用私有、allowBackup=false），
- * 不申请网络/通知/账户权限。数据量增大后可以平滑替换为 Room，领域层不用改。
+ * 0.2 仍用带版本号的 JSON 存在 SharedPreferences（应用私有、allowBackup=false）。
+ * 平台同步只读写本地任务；外部平台是信息来源，状态始终允许用户自行选择。
  */
 class AppRepository(context: Context) {
     private val appContext = context.applicationContext
@@ -41,12 +49,20 @@ class AppRepository(context: Context) {
     private val parser = NoticeParser()
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
+    private val http = UrlConnectionTransport()
+    private val tronclassClient = TronclassClient(http)
+    private val yuketangClient = YuketangClient(http)
+    private val pigaiClient = PigaiClient(http)
 
     init {
         val loaded = load()
         when {
             loaded != null -> _state.value = loaded.withDemoFlag()
-            !prefs.getBoolean(KEY_INITIALIZED, false) -> resetDemo()
+            // 0.2 首次启动是干净的空清单，不再自动塞入虚构作业。
+            else -> {
+                _state.value = AppState(demoMode = false)
+                prefs.edit().putBoolean(KEY_INITIALIZED, true).apply()
+            }
         }
     }
 
@@ -59,6 +75,154 @@ class AppRepository(context: Context) {
     fun clearAll() {
         commit(AppState(demoMode = false))
         prefs.edit().putBoolean(KEY_INITIALIZED, true).apply()
+    }
+
+    /**
+     * 读取一个平台并把结果合入本地作业清单。网络/平台异常原样抛给调用方，
+     * 只有拿到完整响应后才一次性落盘，避免半截同步覆盖旧数据。
+     */
+    suspend fun syncPlatform(
+        platform: SourcePlatform,
+        cookie: String,
+        now: Long = System.currentTimeMillis(),
+    ): PlatformSyncResult {
+        val result = when (platform) {
+            SourcePlatform.TRONCLASS -> tronclassClient.fetch(cookie, now)
+            SourcePlatform.YUKETANG -> yuketangClient.fetch(cookie, now)
+            SourcePlatform.PIGAI -> pigaiClient.fetch(cookie, now)
+            else -> throw com.zhigeng.app.data.platform.PlatformDataException("${platform.label}暂未开放同步")
+        }
+        commit(applyPlatformSync(_state.value, platform, result.assignments, now))
+        return result
+    }
+
+    fun setPlatformConnected(platform: SourcePlatform, connected: Boolean) {
+        val s = _state.value
+        val old = s.platforms[platform.code] ?: PlatformLink()
+        commit(
+            s.copy(
+                platforms = s.platforms + (platform.code to old.copy(
+                    connected = connected,
+                    syncing = false,
+                    lastError = null,
+                )),
+            ),
+        )
+    }
+
+    fun setPlatformSyncing(platform: SourcePlatform, syncing: Boolean) {
+        val s = _state.value
+        val old = s.platforms[platform.code] ?: PlatformLink()
+        commit(
+            s.copy(
+                platforms = s.platforms + (platform.code to old.copy(
+                    syncing = syncing,
+                    lastError = if (syncing) null else old.lastError,
+                )),
+            ),
+        )
+    }
+
+    fun markPlatformError(platform: SourcePlatform, message: String) {
+        val s = _state.value
+        val old = s.platforms[platform.code] ?: PlatformLink()
+        commit(
+            s.copy(
+                platforms = s.platforms + (platform.code to old.copy(
+                    syncing = false,
+                    lastError = message,
+                )),
+            ),
+        )
+    }
+
+    private fun applyPlatformSync(
+        state: AppState,
+        platform: SourcePlatform,
+        incoming: List<PlatformAssignment>,
+        now: Long,
+    ): AppState {
+        val tasks = state.tasks.toMutableList()
+        var visibleCount = 0
+        for (item in incoming) {
+            if (item.dedupKey in state.dismissedSourceKeys) continue
+            visibleCount++
+            val index = tasks.indexOfFirst { it.sourceKey == item.dedupKey }
+            if (index >= 0) {
+                val old = tasks[index]
+                val status = when {
+                    item.submitted == true && old.platformSubmitted != true && old.status == TaskStatus.NOT_STARTED ->
+                        TaskStatus.DONE
+                    item.submitted == false && old.platformSubmitted == true && old.status == TaskStatus.DONE ->
+                        TaskStatus.NOT_STARTED
+                    else -> old.status
+                }
+                tasks[index] = old.copy(
+                    title = item.title.trim().ifBlank { old.title },
+                    course = item.course.trim().ifBlank { old.course },
+                    dueAt = item.dueAt,
+                    requirement = item.requirement.trim().ifBlank { old.requirement },
+                    status = status,
+                    origin = platform.code,
+                    updatedAt = now,
+                    sourceUrl = item.sourceUrl ?: old.sourceUrl,
+                    platformSubmitted = item.submitted,
+                )
+            } else {
+                tasks += Task(
+                    id = "P_${UUID.randomUUID()}",
+                    title = item.title.trim().ifBlank { "未命名作业" },
+                    course = item.course.trim().ifBlank { platform.label },
+                    dueAt = item.dueAt,
+                    requirement = item.requirement.trim(),
+                    status = if (item.submitted == true) TaskStatus.DONE else TaskStatus.NOT_STARTED,
+                    origin = platform.code,
+                    createdAt = now,
+                    updatedAt = now,
+                    sourceKey = item.dedupKey,
+                    sourceUrl = item.sourceUrl,
+                    platformSubmitted = item.submitted,
+                )
+            }
+        }
+        val link = state.platforms[platform.code] ?: PlatformLink()
+        val platforms = state.platforms + (platform.code to link.copy(
+            connected = true,
+            syncing = false,
+            lastSyncAt = now,
+            lastCount = visibleCount,
+            lastError = null,
+        ))
+        return state.copy(tasks = tasks, platforms = platforms)
+    }
+
+    /** 从本地清单删除；平台同步来的作业同时记住来源，之后同步不会再把它塞回来。 */
+    fun deleteTask(taskId: String, now: Long = System.currentTimeMillis()): Boolean {
+        val s = _state.value
+        val task = s.tasks.firstOrNull { it.id == taskId } ?: return false
+        val event = AuditEvent(
+            id = "E_${UUID.randomUUID()}",
+            taskId = task.id,
+            type = EventType.TASK_DELETED,
+            title = "删除 · ${task.title}",
+            detail = "已从作业清单移除，不再参与待办提醒。",
+            createdAt = now,
+        )
+        val dismissed = if (task.sourceKey != null) s.dismissedSourceKeys + task.sourceKey else s.dismissedSourceKeys
+        val proposals = s.proposals.map { proposal ->
+            if (proposal.taskId == task.id && proposal.status == ProposalStatus.PENDING)
+                proposal.copy(status = ProposalStatus.SUPERSEDED)
+            else proposal
+        }
+        commit(
+            s.copy(
+                tasks = s.tasks.filterNot { it.id == task.id },
+                proposals = proposals,
+                events = s.events + event,
+                dismissedSourceKeys = dismissed,
+            ),
+        )
+        return true
     }
 
     fun createTask(
@@ -341,17 +505,23 @@ class AppRepository(context: Context) {
                 proposals = root.optJSONArray("proposals").objects().map(::proposalFromJson),
                 events = root.optJSONArray("events").objects().map(::eventFromJson),
                 demoMode = root.optBoolean("demoMode", false),
+                dismissedSourceKeys = root.optJSONArray("dismissedSourceKeys").toStringSet(),
+                platforms = root.optJSONObject("platforms")?.let(::platformsFromJson) ?: emptyMap(),
             )
         }.getOrNull()
     }
 
     private fun toJson(state: AppState): JSONObject = JSONObject()
-        .put("version", 1)
+        .put("version", 2)
         .put("demoMode", state.demoMode)
         .put("tasks", JSONArray().apply { state.tasks.forEach { put(taskToJson(it)) } })
         .put("notices", JSONArray().apply { state.notices.forEach { put(noticeToJson(it)) } })
         .put("proposals", JSONArray().apply { state.proposals.forEach { put(proposalToJson(it)) } })
         .put("events", JSONArray().apply { state.events.forEach { put(eventToJson(it)) } })
+        .put("dismissedSourceKeys", JSONArray().apply { state.dismissedSourceKeys.forEach { put(it) } })
+        .put("platforms", JSONObject().apply {
+            state.platforms.forEach { (code, link) -> put(code, platformLinkToJson(link)) }
+        })
 
     private fun taskToJson(t: Task) = JSONObject()
         .put("id", t.id)
@@ -363,6 +533,9 @@ class AppRepository(context: Context) {
         .put("origin", t.origin)
         .put("createdAt", t.createdAt)
         .put("updatedAt", t.updatedAt)
+        .put("sourceKey", t.sourceKey ?: JSONObject.NULL)
+        .put("sourceUrl", t.sourceUrl ?: JSONObject.NULL)
+        .put("platformSubmitted", t.platformSubmitted ?: JSONObject.NULL)
 
     private fun taskFromJson(o: JSONObject) = Task(
         id = o.getString("id"),
@@ -374,7 +547,32 @@ class AppRepository(context: Context) {
         origin = o.optString("origin", "USER"),
         createdAt = o.getLong("createdAt"),
         updatedAt = o.getLong("updatedAt"),
+        sourceKey = if (o.isNull("sourceKey")) null else o.optString("sourceKey"),
+        sourceUrl = if (o.isNull("sourceUrl")) null else o.optString("sourceUrl"),
+        platformSubmitted = if (!o.has("platformSubmitted") || o.isNull("platformSubmitted")) null else o.optBoolean("platformSubmitted"),
     )
+
+    private fun platformLinkToJson(link: PlatformLink) = JSONObject()
+        .put("connected", link.connected)
+        .put("syncing", link.syncing)
+        .put("lastSyncAt", link.lastSyncAt ?: JSONObject.NULL)
+        .put("lastCount", link.lastCount)
+        .put("lastError", link.lastError ?: JSONObject.NULL)
+
+    private fun platformsFromJson(root: JSONObject): Map<String, PlatformLink> {
+        val out = mutableMapOf<String, PlatformLink>()
+        for (key in root.keys()) {
+            val link = root.optJSONObject(key) ?: continue
+            out[key] = PlatformLink(
+                connected = link.optBoolean("connected", false),
+                syncing = link.optBoolean("syncing", false),
+                lastSyncAt = if (link.isNull("lastSyncAt")) null else link.optLong("lastSyncAt"),
+                lastCount = link.optInt("lastCount", 0),
+                lastError = if (link.isNull("lastError")) null else link.optString("lastError"),
+            )
+        }
+        return out
+    }
 
     private fun noticeToJson(n: Notice) = JSONObject()
         .put("id", n.id)

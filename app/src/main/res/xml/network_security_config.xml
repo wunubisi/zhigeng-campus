@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- 学校部署的学在重邮入口仍是 HTTP，仅对这个主机放行明文流量。 -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">lms.tc.cqupt.edu.cn</domain>
+    </domain-config>
+</network-security-config>
