@@ -66,7 +66,7 @@ class ChaoxingClientTest {
                 request.url.contains("/exam-ans/") && request.method == "POST" -> HttpResult(
                     200,
                     examPageHtml(
-                        listOf(examRowHtml("期末考试", answerStatus = "待批阅", score = "85.0")),
+                        listOf(examRowHtml("期末考试", answerStatus = "未交")),
                         total = 1,
                     ),
                     listOf("exam_cookie=1; Path=/"),
@@ -89,10 +89,12 @@ class ChaoxingClientTest {
         val exam = result.assignments.single { it.title == "【考试】期末考试" }
         assertEquals("软件工程", exam.course)
         assertEquals(shMillis("2026-12-27T23:49:00+08:00"), exam.dueAt)
-        assertTrue(exam.submitted!!)
+        assertFalse(exam.submitted!!)
         assertTrue(exam.requirement.contains("考试时间：2026-12-07 19:49 至 2026-12-27 23:49"))
-        assertTrue(exam.requirement.contains("作答状态：待批阅"))
-        assertTrue(exam.requirement.contains("成绩：85.0"))
+        assertTrue(exam.requirement.contains("考试时长：10 分钟"))
+        assertTrue(exam.requirement.contains("考试方式：闭卷"))
+        assertFalse(exam.requirement.contains("作答状态"))
+        assertFalse(exam.requirement.contains("成绩"))
         assertNull(result.warning)
 
         val workRequest = transport.requests.single { it.url.contains("/work/stu-work") }
@@ -115,6 +117,76 @@ class ChaoxingClientTest {
         assertTrue(refreshed.contains("route=detail-route"))
         assertTrue(refreshed.contains("exam_cookie=1"))
         assertTrue(transport.requests.all { it.headers["User-Agent"].orEmpty().contains("Chrome/141.0.0.0") })
+    }
+
+    @Test
+    fun `fetch keeps only unfinished upcoming chaoxing items and pending exams`() = runBlocking {
+        val detailPrefix = "https://mooc1-api.chaoxing.com/mooc-ans/android/mtaskmsgspecial"
+        val transport = FakeTransport { request ->
+            when {
+                request.url.contains("/mycourse/backclazzdata") -> HttpResult(200, coursesJson(), emptyList())
+                request.url.contains("/work/stu-work") -> HttpResult(
+                    200,
+                    workPageHtml(
+                        listOf(
+                            workItemHtml("已批阅旧作业", status = "待批阅", taskRefId = "111"),
+                            workItemHtml("五个月以前的作业", taskRefId = "222"),
+                            workItemHtml("近期待交作业", taskRefId = "333"),
+                            workItemHtml("已过期作业", taskRefId = "444"),
+                            workItemHtml("五个月以后的作业", taskRefId = "555"),
+                        ),
+                    ),
+                    emptyList(),
+                )
+                request.url.startsWith(detailPrefix) && request.url.contains("taskrefId=222") ->
+                    HttpResult(200, """<span aria-label="截止时间2026年07月01日23时55分"></span>""", emptyList())
+                request.url.startsWith(detailPrefix) && request.url.contains("taskrefId=333") ->
+                    HttpResult(200, """<span aria-label="截止时间2026年12月30日23时55分"></span>""", emptyList())
+                request.url.startsWith(detailPrefix) && request.url.contains("taskrefId=444") ->
+                    HttpResult(200, """<span aria-label="截止时间2026年12月20日23时55分"></span>""", emptyList())
+                request.url.startsWith(detailPrefix) && request.url.contains("taskrefId=555") ->
+                    HttpResult(200, """<span aria-label="截止时间2027年06月15日23时55分"></span>""", emptyList())
+                request.url.startsWith(detailPrefix) ->
+                    error("已完成作业不应再请求详情 ${request.url}")
+                request.url.contains("/exam-ans/") && request.method == "POST" -> HttpResult(
+                    200,
+                    examPageHtml(
+                        listOf(
+                            examRowHtml(
+                                "仍可参加的考试",
+                                link = hiddenExamLink("801", "266525113"),
+                                time = "2026-12-01 09:00 至 2026-12-31 23:59",
+                            ),
+                            examRowHtml(
+                                "已结束的旧考试",
+                                link = hiddenExamLink("802", "266525113"),
+                                time = "2026-06-01 09:00 至 2026-06-02 23:59",
+                            ),
+                            examRowHtml(
+                                "已交的待批阅考试",
+                                link = hiddenExamLink("803", "266525113"),
+                                answerStatus = "待批阅",
+                            ),
+                        ),
+                        total = 3,
+                    ),
+                    emptyList(),
+                )
+                else -> error("unexpected request ${request.method} ${request.url}")
+            }
+        }
+
+        val result = ChaoxingClient(transport).fetch("route=initial; uf=abc", now)
+
+        assertEquals(listOf("近期待交作业", "【考试】仍可参加的考试"), result.assignments.map { it.title })
+        assertTrue(
+            result.assignments.none {
+                it.title.contains("已批阅") || it.title.contains("旧") ||
+                    it.title.contains("已过期") || it.title.contains("以后")
+            },
+        )
+        assertTrue(transport.requests.none { it.url.contains("taskrefId=111") })
+        assertFalse(result.assignments.single { it.title.startsWith("【考试】") }.submitted!!)
     }
 
     @Test
@@ -161,9 +233,11 @@ class ChaoxingClientTest {
                 request.url.contains("/mycourse/backclazzdata") -> HttpResult(200, coursesJson(), emptyList())
                 request.url.contains("/work/stu-work") -> HttpResult(
                     200,
-                    workPageHtml(listOf(workItemHtml("已交报告", status = "待批阅"))),
+                    workPageHtml(listOf(workItemHtml("待交报告"))),
                     emptyList(),
                 )
+                request.url.startsWith("https://mooc1-api.chaoxing.com/mooc-ans/android/mtaskmsgspecial") ->
+                    HttpResult(200, """<span aria-label="截止时间2026年12月30日23时55分"></span>""", emptyList())
                 request.url.contains("/exam-ans/") -> HttpResult(500, "server error", emptyList())
                 else -> error("unexpected request ${request.url}")
             }
@@ -171,8 +245,8 @@ class ChaoxingClientTest {
 
         val result = ChaoxingClient(transport).fetch("route=initial", now)
         assertEquals(1, result.assignments.size)
-        assertEquals("已交报告", result.assignments.single().title)
-        assertTrue(result.assignments.single().submitted!!)
+        assertEquals("待交报告", result.assignments.single().title)
+        assertFalse(result.assignments.single().submitted!!)
         assertTrue(result.warning.orEmpty().contains("考试列表暂未读取"))
     }
 

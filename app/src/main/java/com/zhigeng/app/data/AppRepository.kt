@@ -20,6 +20,7 @@ import com.zhigeng.app.model.TaskStatus
 import com.zhigeng.app.data.platform.ChaoxingClient
 import com.zhigeng.app.data.platform.PigaiClient
 import com.zhigeng.app.data.platform.PlatformAssignment
+import com.zhigeng.app.data.platform.PlatformRules
 import com.zhigeng.app.data.platform.PlatformSyncResult
 import com.zhigeng.app.data.platform.SourcePlatform
 import com.zhigeng.app.data.platform.TronclassClient
@@ -145,6 +146,16 @@ class AppRepository(context: Context) {
         now: Long,
     ): AppState {
         val tasks = state.tasks.toMutableList()
+        if (platform == SourcePlatform.CHAOXING) {
+            // 兼容升级前已经落库的记录：已提交、已过期或超出未来五个月的学习通条目不再留在清单里。
+            // 用户自己手动改成其他状态的未提交作业（platformSubmitted=false）不受影响。
+            tasks.removeAll { task ->
+                task.origin == SourcePlatform.CHAOXING.code && task.sourceKey != null && (
+                    task.platformSubmitted == true ||
+                        !PlatformRules.isWithinUpcomingMonths(task.dueAt, now)
+                    )
+            }
+        }
         var visibleCount = 0
         for (item in incoming) {
             if (item.dedupKey in state.dismissedSourceKeys) continue

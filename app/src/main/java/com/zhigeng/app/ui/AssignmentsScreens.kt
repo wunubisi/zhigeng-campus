@@ -357,8 +357,6 @@ fun AssignmentDetailScreen(
                         foreground = sourceForeground,
                         background = sourceBackground,
                     )
-                    Spacer(Modifier.weight(1f))
-                    StatusBadge(task.status)
                 }
             }
             item {
@@ -378,8 +376,8 @@ fun AssignmentDetailScreen(
                     border = BorderStroke(1.dp, Hairline),
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = task.dueText(now),
@@ -388,8 +386,8 @@ fun AssignmentDetailScreen(
                         )
                         if (task.platformSubmitted != null) {
                             Text(
-                                text = "平台记录：${if (task.platformSubmitted) "已提交" else "未提交"}",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "平台：${if (task.platformSubmitted) "已提交" else "未提交"}",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = if (task.platformSubmitted) Forest else Ochre,
                             )
                         }
@@ -400,7 +398,7 @@ fun AssignmentDetailScreen(
                 item {
                     Column {
                         Text(
-                            text = if (task.origin == "USER") "备注" else "作业要求",
+                            text = if (task.origin == "USER") "备注" else "要求",
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink,
                         )
@@ -411,8 +409,8 @@ fun AssignmentDetailScreen(
             }
             item {
                 Column {
-                    Text("我的状态（可选）", style = MaterialTheme.typography.titleMedium, color = Ink)
-                    Spacer(Modifier.height(10.dp))
+                    Text("我的进度", style = MaterialTheme.typography.titleMedium, color = Ink)
+                    Spacer(Modifier.height(8.dp))
                     SelectablePillRow(
                         options = TaskStatus.entries.map { it to it.label },
                         selected = task.status,

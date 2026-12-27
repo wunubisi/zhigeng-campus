@@ -451,10 +451,7 @@ object ChaoxingParser {
         val requirementLines = listOfNotNull(
             "考试时间：$timeRaw".takeIf { timeRaw.isNotBlank() },
             durationMinutes?.let { "考试时长：$it 分钟" },
-            examStatus.takeIf { it.isNotBlank() }?.let { "考试状态：$it" },
-            answerStatusRaw.takeIf { it.isNotBlank() }?.let { "作答状态：$it" },
             mode.takeIf { it.isNotBlank() }?.let { "考试方式：$it" },
-            scoreRaw.takeIf { it.isNotBlank() && it != "---" }?.let { "成绩：$it" },
         )
         val displayCourse = PlatformRules.normalizeTitle(courseName).ifBlank {
             if (courseId.isBlank()) "学习通考试" else "课程 $courseId"

@@ -55,6 +55,15 @@ object PlatformRules {
         return at >= academicYearStartMillis(nowMillis)
     }
 
+    /** 学习通待办的有效期窗口：从现在起未来五个月内到期（含边界）。 */
+    fun upcomingMonthsEndMillis(nowMillis: Long, months: Long = 5): Long =
+        Instant.ofEpochMilli(nowMillis).atZone(shanghai).plusMonths(months).toInstant().toEpochMilli()
+
+    fun isWithinUpcomingMonths(atMillis: Long?, nowMillis: Long, months: Long = 5): Boolean {
+        if (atMillis == null) return true
+        return atMillis >= nowMillis && atMillis <= upcomingMonthsEndMillis(nowMillis, months)
+    }
+
     fun normalizeTitle(raw: String): String = raw.replace(Regex("\\s+"), " ").trim()
 
     /**

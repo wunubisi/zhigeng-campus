@@ -204,8 +204,8 @@ class ChaoxingParserTest {
         assertEquals("85.0", second.scoreRaw)
         val secondAssignment = with(ChaoxingParser) { second.toAssignment("") }
         assertEquals("课程 266525114", secondAssignment.course)
-        assertTrue(secondAssignment.requirement.contains("成绩：85.0"))
-        assertTrue(secondAssignment.requirement.contains("作答状态：待批阅"))
+        assertFalse(secondAssignment.requirement.contains("作答状态"))
+        assertFalse(secondAssignment.requirement.contains("成绩"))
     }
 
     @Test

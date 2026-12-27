@@ -13,7 +13,9 @@ class PigaiClient(private val http: HttpTransport = UrlConnectionTransport()) {
     suspend fun fetch(cookie: String, now: Long = System.currentTimeMillis()): PlatformSyncResult {
         val jar = CookieJar(cookie)
         if (!jar.has("_JUKU_USER")) throw PlatformAuthException("登录已过期，请重新连接批改网")
-        val originalCookie = jar.value("_JUKU_USER")
+        // 批改网的登录态不只靠 _JUKU_USER，还依赖同站其它会话 Cookie；
+        // 轮换判断也必须比较完整请求头，任何一个响应 Cookie 改变都要覆盖保存。
+        val originalHeader = jar.header()
 
         suspend fun getJson(path: String): JSONObject {
             val response = try {
@@ -87,7 +89,7 @@ class PigaiClient(private val http: HttpTransport = UrlConnectionTransport()) {
         }
 
         val merged = mergePigai(pending, completed, now, baseUrl)
-        val refreshed = if (jar.value("_JUKU_USER") == originalCookie) null else jar.header()
+        val refreshed = if (jar.header() != originalHeader && jar.has("_JUKU_USER")) jar.header() else null
         return PlatformSyncResult(
             assignments = merged.map { item ->
                 PlatformAssignment(

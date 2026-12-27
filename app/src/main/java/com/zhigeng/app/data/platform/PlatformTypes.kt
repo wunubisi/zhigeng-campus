@@ -22,7 +22,7 @@ enum class SourcePlatform(
         "https://changjiang.yuketang.cn/", "sessionid", true,
     ),
     TRONCLASS(
-        "tronclass", "学在重邮", "http://lms.tc.cqupt.edu.cn/user/index",
+        "tronclass", "学在重邮", "http://lms.tc.cqupt.edu.cn/login",
         "http://lms.tc.cqupt.edu.cn/", "session", true,
     ),
     PIGAI(

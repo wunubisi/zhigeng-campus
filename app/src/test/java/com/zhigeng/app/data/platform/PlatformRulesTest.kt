@@ -64,6 +64,22 @@ class PlatformRulesTest {
     }
 
     @Test
+    fun `upcoming five month filter keeps the boundary and unknown deadlines`() {
+        assertEquals(
+            millis("2027-05-27T12:00:00+08:00"),
+            PlatformRules.upcomingMonthsEndMillis(now),
+        )
+        assertTrue(PlatformRules.isWithinUpcomingMonths(now, now))
+        assertTrue(PlatformRules.isWithinUpcomingMonths(millis("2026-12-31T23:59:00+08:00"), now))
+        assertTrue(PlatformRules.isWithinUpcomingMonths(millis("2027-05-27T12:00:00+08:00"), now))
+        assertFalse(PlatformRules.isWithinUpcomingMonths(millis("2026-12-27T11:59:59+08:00"), now))
+        assertFalse(PlatformRules.isWithinUpcomingMonths(millis("2027-05-27T12:00:01+08:00"), now))
+        assertFalse(PlatformRules.isWithinUpcomingMonths(millis("2026-03-01T08:00:00+08:00"), now))
+        // 平台没有给截止时间时宁可保留并交给用户处理，不能悄悄漏掉。
+        assertTrue(PlatformRules.isWithinUpcomingMonths(null, now))
+    }
+
+    @Test
     fun `html stripping keeps readable text and decodes entities once`() {
         assertEquals(
             "写作要求： 不少于 300 字 & 不能抄袭 <草稿>",

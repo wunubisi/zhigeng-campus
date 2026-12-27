@@ -27,7 +27,8 @@ class PlatformCredentialStore(context: Context) {
         blob[0] = cipher.iv.size.toByte()
         System.arraycopy(cipher.iv, 0, blob, 1, cipher.iv.size)
         System.arraycopy(encrypted, 0, blob, 1 + cipher.iv.size, encrypted.size)
-        prefs.edit().putString(platform.name, Base64.encodeToString(blob, Base64.NO_WRAP)).apply()
+        // 登录态需要在用户马上退出应用时也已经落盘，使用同步提交而不是异步 apply。
+        prefs.edit().putString(platform.name, Base64.encodeToString(blob, Base64.NO_WRAP)).commit()
     }
 
     @Synchronized
@@ -45,14 +46,14 @@ class PlatformCredentialStore(context: Context) {
             String(cipher.doFinal(encrypted), Charsets.UTF_8)
         } catch (e: Exception) {
             // 密钥轮换、备份恢复不匹配或数据损坏时宁可要求重新登录，也不留一个半坏会话。
-            prefs.edit().remove(platform.name).apply()
+            prefs.edit().remove(platform.name).commit()
             null
         }
     }
 
     @Synchronized
     fun remove(platform: SourcePlatform) {
-        prefs.edit().remove(platform.name).apply()
+        prefs.edit().remove(platform.name).commit()
     }
 
     private fun obtainKey(): SecretKey {

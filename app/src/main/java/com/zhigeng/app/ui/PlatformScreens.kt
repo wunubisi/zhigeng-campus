@@ -6,6 +6,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -266,6 +269,7 @@ fun PlatformLoginScreen(
 ) {
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
     var error by remember { mutableStateOf<String?>(null) }
+    var webError by remember(platform) { mutableStateOf<String?>(null) }
     var chaoxingQrMode by remember(platform) { mutableStateOf(false) }
     Column(
         modifier = Modifier
@@ -367,8 +371,49 @@ fun PlatformLoginScreen(
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                super.onPageStarted(view, url, favicon)
+                                if (platform == SourcePlatform.TRONCLASS) webError = null
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?,
+                            ) {
+                                super.onReceivedError(view, request, error)
+                                if (platform == SourcePlatform.TRONCLASS && request?.isForMainFrame == true) {
+                                    webError = "暂时无法打开学在重邮。请先连接校园网或学校 VPN，然后点“重新加载”。"
+                                }
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: WebResourceResponse?,
+                            ) {
+                                super.onReceivedHttpError(view, request, errorResponse)
+                                if (platform == SourcePlatform.TRONCLASS && request?.isForMainFrame == true &&
+                                    (errorResponse?.statusCode ?: 0) >= 400
+                                ) {
+                                    webError = if (errorResponse?.statusCode == 403) {
+                                        "学校页面拒绝了访问，请确认已连接校园网或学校 VPN 后重试。"
+                                    } else {
+                                        "学在重邮暂时无法访问（${errorResponse?.statusCode ?: "网络错误"}），请稍后重新加载。"
+                                    }
+                                }
+                            }
+
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
+                                if (platform == SourcePlatform.YUKETANG && !url.isNullOrBlank() && url.contains("yuketang.cn")) {
+                                    view?.let { injectYuketangMobileFit(it) }
+                                    view?.postDelayed({ injectYuketangMobileFit(view) }, 900)
+                                }
+                            }
+
+                            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                super.onPageCommitVisible(view, url)
                                 if (platform == SourcePlatform.YUKETANG && !url.isNullOrBlank() && url.contains("yuketang.cn")) {
                                     view?.let { injectYuketangMobileFit(it) }
                                 }
@@ -381,6 +426,32 @@ fun PlatformLoginScreen(
                 },
                 update = { webViewHolder[0] = it },
             )
+            if (platform == SourcePlatform.TRONCLASS) {
+                webError?.let { message ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(PureWhite)
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Ink,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        PrimaryAction(
+                            text = "重新加载",
+                            onClick = {
+                                webError = null
+                                webViewHolder[0]?.loadUrl(platform.loginUrl)
+                            },
+                        )
+                    }
+                }
+            }
         }
         Surface(
             color = SurfaceCream,
@@ -407,6 +478,7 @@ fun PlatformLoginScreen(
                             error = "登录页还没有准备好，请稍等。"
                         } else {
                             val manager = CookieManager.getInstance()
+                            manager.flush()
                             if (platform == SourcePlatform.CHAOXING) {
                                 // 学习通跨登录域、数据域和 H5 域，不能只取一个 route。
                                 // 后查询到的同名 Cookie 覆盖前面的；完整整串交给同步时的课程接口验真。
@@ -425,19 +497,22 @@ fun PlatformLoginScreen(
                                     onCaptured(merged)
                                 }
                             } else {
-                                val candidates = listOf(platform.cookieProbeUrl, webView.url.orEmpty())
-                                    .filter { it.isNotBlank() }
-                                var token: String? = null
-                                for (url in candidates) {
-                                    val raw = manager.getCookie(url).orEmpty()
-                                    token = CookieJar(raw).value(platform.cookieName)
-                                    if (!token.isNullOrBlank()) break
-                                }
-                                if (token.isNullOrBlank()) {
+                                // 批改网等平台除主 Cookie 外还会使用同站会话 Cookie；只保存单个值
+                                // 会在重启后或平台轮换其它 Cookie 时丢登录态。按平台相关域名合并完整请求头。
+                                val current = webView.url.orEmpty()
+                                val candidates = buildList {
+                                    add(platform.cookieProbeUrl)
+                                    add(platform.loginUrl)
+                                    if (samePlatformLoginHost(platform, current)) add(current)
+                                }.filter { it.isNotBlank() }.distinct()
+                                val merged = PlatformRules.mergeCookieHeaders(
+                                    candidates.map { manager.getCookie(it).orEmpty() },
+                                )
+                                if (CookieJar(merged).value(platform.cookieName).isNullOrBlank()) {
                                     error = "还没有检测到${platform.label}的登录状态，请先在页面上完成登录。"
                                 } else {
                                     error = null
-                                    onCaptured("${platform.cookieName}=$token")
+                                    onCaptured(merged)
                                 }
                             }
                         }
@@ -447,6 +522,16 @@ fun PlatformLoginScreen(
             }
         }
     }
+}
+
+private fun samePlatformLoginHost(platform: SourcePlatform, url: String): Boolean = when (platform) {
+    SourcePlatform.TRONCLASS ->
+        url.startsWith("http://lms.tc.cqupt.edu.cn/") || url.startsWith("https://lms.tc.cqupt.edu.cn/")
+    SourcePlatform.PIGAI -> url.startsWith("http://") && url.contains("pigai.org/") ||
+        url.startsWith("https://") && url.contains("pigai.org/")
+    SourcePlatform.YUKETANG -> url.startsWith("http://") && url.contains("yuketang.cn/") ||
+        url.startsWith("https://") && url.contains("yuketang.cn/")
+    SourcePlatform.CHAOXING -> true
 }
 
 private fun switchChaoxingLoginMode(webView: WebView, qr: Boolean) {
@@ -475,8 +560,11 @@ private fun injectYuketangMobileFit(webView: WebView) {
     // 雨课堂登录页把外层容器固定成 950px、内层高度算成 0，结果登录卡片在手机里偏到右上方。
     // 只在雨课堂域内补一段布局兼容样式；不碰二维码、表单、登录请求或校验逻辑。
     val css = YUKETANG_MOBILE_FIT_CSS.replace("\n", " ").replace("'", "\\'")
-    val js = "(function(){if(document.getElementById('zg-mobile-fit'))return;" +
+    val js = "(function(){function apply(){if(!document.head)return;" +
+        "var old=document.getElementById('zg-mobile-fit');if(old)old.remove();" +
         "var s=document.createElement('style');s.id='zg-mobile-fit';" +
-        "s.textContent='$css';document.head.appendChild(s);})()"
+        "s.textContent='$css';document.head.appendChild(s);}" +
+        "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',apply,{once:true});}" +
+        "else{apply();}})()"
     webView.evaluateJavascript(js, null)
 }

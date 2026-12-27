@@ -40,18 +40,20 @@ class ChaoxingClient(private val http: HttpTransport = UrlConnectionTransport())
         val workPage = ChaoxingParser.parseWorkPage(workResponse.body)
         bag.addAll(workPage.warnings)
         for (item in workPage.items) {
+            // 学习通只作为“还没交的近期待办”来源：平台已完成/已交的作业不再收录，
+            // 需要继续完善的内容由用户手动记成备忘，避免已完成列表越积越长。
+            if (item.submitted == true) continue
             var detail: ChaoxingParser.DetailDeadline? = null
-            if (item.submitted != true || item.hasRemaining) {
-                try {
-                    detail = ChaoxingParser.parseDetailDeadline(fetchDetail(jar, item.detailUrl))
-                } catch (e: PlatformAuthException) {
-                    throw e
-                } catch (e: PlatformException) {
-                    bag.add("作业「${item.title}」详情暂未读取")
-                }
+            try {
+                detail = ChaoxingParser.parseDetailDeadline(fetchDetail(jar, item.detailUrl))
+            } catch (e: PlatformAuthException) {
+                throw e
+            } catch (e: PlatformException) {
+                bag.add("作业「${item.title}」详情暂未读取")
             }
             val deadline = ChaoxingParser.resolveWorkDeadline(item, detail, now)
             deadline.warning?.let(bag::add)
+            if (!PlatformRules.isWithinUpcomingMonths(deadline.dueAt, now)) continue
             val mappedCourse = courseNames[item.courseId]?.trim().orEmpty()
                 .ifBlank { item.courseName.trim() }
                 .ifBlank {
@@ -78,6 +80,8 @@ class ChaoxingClient(private val http: HttpTransport = UrlConnectionTransport())
             emptyList()
         }
         for (exam in exams) {
+            if (exam.submitted == true) continue
+            if (!PlatformRules.isWithinUpcomingMonths(exam.endAt, now)) continue
             val courseName = courseNames[exam.courseId]?.trim().orEmpty()
             assignments += exam.toAssignment(courseName)
         }
