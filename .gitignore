@@ -1,0 +1,17 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+local.properties
+/build/
+/app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+artifacts/
+*.log
+*.apk
+*.aab
+*.keystore
+*.jks
+!release/zhigeng-campus-0.1.0-debug.apk
