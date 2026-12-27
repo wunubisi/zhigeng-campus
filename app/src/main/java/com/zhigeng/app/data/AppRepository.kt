@@ -17,6 +17,7 @@ import com.zhigeng.app.model.PlatformLink
 import com.zhigeng.app.model.ProposalStatus
 import com.zhigeng.app.model.Task
 import com.zhigeng.app.model.TaskStatus
+import com.zhigeng.app.data.platform.ChaoxingClient
 import com.zhigeng.app.data.platform.PigaiClient
 import com.zhigeng.app.data.platform.PlatformAssignment
 import com.zhigeng.app.data.platform.PlatformSyncResult
@@ -53,6 +54,7 @@ class AppRepository(context: Context) {
     private val tronclassClient = TronclassClient(http)
     private val yuketangClient = YuketangClient(http)
     private val pigaiClient = PigaiClient(http)
+    private val chaoxingClient = ChaoxingClient(http)
 
     init {
         val loaded = load()
@@ -90,7 +92,7 @@ class AppRepository(context: Context) {
             SourcePlatform.TRONCLASS -> tronclassClient.fetch(cookie, now)
             SourcePlatform.YUKETANG -> yuketangClient.fetch(cookie, now)
             SourcePlatform.PIGAI -> pigaiClient.fetch(cookie, now)
-            else -> throw com.zhigeng.app.data.platform.PlatformDataException("${platform.label}暂未开放同步")
+            SourcePlatform.CHAOXING -> chaoxingClient.fetch(cookie, now)
         }
         commit(applyPlatformSync(_state.value, platform, result.assignments, now))
         return result

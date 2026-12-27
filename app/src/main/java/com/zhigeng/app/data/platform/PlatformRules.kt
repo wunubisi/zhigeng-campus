@@ -57,6 +57,39 @@ object PlatformRules {
 
     fun normalizeTitle(raw: String): String = raw.replace(Regex("\\s+"), " ").trim()
 
+    /**
+     * 把几个 WebView CookieManager 查询结果合并成同一个请求头。
+     * 后出现的同名 Cookie 覆盖先出现的；空值表示浏览器已经清掉它。
+     */
+    fun mergeCookieHeaders(headers: List<String>): String {
+        val merged = LinkedHashMap<String, String>()
+        for (header in headers) {
+            for (piece in header.split(';', '\n')) {
+                val eq = piece.indexOf('=')
+                if (eq <= 0) continue
+                val name = piece.substring(0, eq).trim()
+                val value = piece.substring(eq + 1).trim()
+                if (name.isEmpty()) continue
+                if (value.isEmpty()) merged.remove(name) else merged[name] = value
+            }
+        }
+        return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    /**
+     * 学习通不使用固定的单 Cookie 名字；是否真的登录仍以课程列表 result=1 为准。
+     * 这个判断只帮界面区分“全是匿名会话 Cookie”和“已有平台身份 Cookie”，不替代远端校验。
+     */
+    fun hasChaoxingIdentityCookie(raw: String): Boolean {
+        val names = raw.split(';', '\n').mapNotNull { piece ->
+            val eq = piece.indexOf('=')
+            if (eq <= 0 || piece.substring(eq + 1).trim().isEmpty()) null
+            else piece.substring(0, eq).trim()
+        }
+        val identityNames = setOf("_uid", "UID", "uf", "vc3", "p_auth_token", "cx_p_token")
+        return names.any { it in identityNames }
+    }
+
     fun stripHtml(raw: String): String {
         if (raw.isEmpty()) return ""
         return raw

@@ -13,8 +13,9 @@ enum class SourcePlatform(
     val available: Boolean,
 ) {
     CHAOXING(
-        "chaoxing", "学习通", "https://i.chaoxing.com/", "https://mooc1.chaoxing.com/",
-        "route", false,
+        "chaoxing", "学习通",
+        "https://passport2.chaoxing.com/login?fid=&refer=https%3A%2F%2Fi.xuexitong.com",
+        "https://mooc1-api.chaoxing.com", "", true,
     ),
     YUKETANG(
         "yuketang", "雨课堂", "https://www.yuketang.cn/pc/web/login",

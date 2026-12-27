@@ -76,6 +76,7 @@ fun sourceTone(origin: String): Pair<Color, Color> = when (origin) {
     "TRONCLASS" -> Forest to ForestSoft
     "YUKETANG" -> Ochre to OchreSoft
     "PIGAI" -> Tidal to TidalSoft
+    "CHAOXING" -> Brick to BrickSoft
     "USER" -> InkMuted to PaperDeep
     else -> InkMuted to PaperDeep
 }

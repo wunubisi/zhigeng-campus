@@ -9,6 +9,8 @@ data class HttpResult(
     val code: Int,
     val body: String,
     val setCookies: List<String>,
+    /** 不自动跟随重定向时保留服务端给的下一跳；没有 Location 时为 null。 */
+    val location: String? = null,
 )
 
 interface HttpTransport {
@@ -51,7 +53,12 @@ class UrlConnectionTransport : HttpTransport {
                     values?.forEach { cookies += it }
                 }
             }
-            HttpResult(code = code, body = text, setCookies = cookies)
+            HttpResult(
+                code = code,
+                body = text,
+                setCookies = cookies,
+                location = connection.getHeaderField("Location"),
+            )
         } finally {
             connection.disconnect()
         }

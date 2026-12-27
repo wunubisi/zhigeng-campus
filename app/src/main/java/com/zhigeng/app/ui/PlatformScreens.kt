@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.zhigeng.app.data.platform.CookieJar
+import com.zhigeng.app.data.platform.PlatformRules
 import com.zhigeng.app.data.platform.SourcePlatform
 import com.zhigeng.app.domain.Formats
 import com.zhigeng.app.model.AppState
@@ -52,7 +53,7 @@ private fun platformTone(platform: SourcePlatform): Pair<Color, Color> = when (p
     SourcePlatform.TRONCLASS -> Forest to ForestSoft
     SourcePlatform.YUKETANG -> Ochre to OchreSoft
     SourcePlatform.PIGAI -> Tidal to TidalSoft
-    SourcePlatform.CHAOXING -> InkMuted to PaperDeep
+    SourcePlatform.CHAOXING -> Brick to BrickSoft
 }
 
 private fun platformGlyph(platform: SourcePlatform): String = when (platform) {
@@ -294,6 +295,11 @@ fun PlatformLoginScreen(
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        if (platform == SourcePlatform.CHAOXING) {
+                            settings.userAgentString = CHAOXING_WEB_UA
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                        }
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webViewClient = WebViewClient()
@@ -330,19 +336,38 @@ fun PlatformLoginScreen(
                             error = "登录页还没有准备好，请稍等。"
                         } else {
                             val manager = CookieManager.getInstance()
-                            val candidates = listOf(platform.cookieProbeUrl, webView.url.orEmpty())
-                                .filter { it.isNotBlank() }
-                            var token: String? = null
-                            for (url in candidates) {
-                                val raw = manager.getCookie(url).orEmpty()
-                                token = CookieJar(raw).value(platform.cookieName)
-                                if (!token.isNullOrBlank()) break
-                            }
-                            if (token.isNullOrBlank()) {
-                                error = "还没有检测到${platform.label}的登录状态，请先在页面上完成登录。"
+                            if (platform == SourcePlatform.CHAOXING) {
+                                // 学习通跨登录域、数据域和 H5 域，不能只取一个 route。
+                                // 后查询到的同名 Cookie 覆盖前面的；完整整串交给同步时的课程接口验真。
+                                val candidates = listOf(
+                                    platform.cookieProbeUrl,
+                                    platform.loginUrl,
+                                    webView.url.orEmpty(),
+                                ).filter { it.isNotBlank() }.distinct()
+                                val merged = PlatformRules.mergeCookieHeaders(
+                                    candidates.map { manager.getCookie(it).orEmpty() },
+                                )
+                                if (merged.isBlank()) {
+                                    error = "还没有检测到学习通的登录状态，请先在页面上完成登录。"
+                                } else {
+                                    error = null
+                                    onCaptured(merged)
+                                }
                             } else {
-                                error = null
-                                onCaptured("${platform.cookieName}=$token")
+                                val candidates = listOf(platform.cookieProbeUrl, webView.url.orEmpty())
+                                    .filter { it.isNotBlank() }
+                                var token: String? = null
+                                for (url in candidates) {
+                                    val raw = manager.getCookie(url).orEmpty()
+                                    token = CookieJar(raw).value(platform.cookieName)
+                                    if (!token.isNullOrBlank()) break
+                                }
+                                if (token.isNullOrBlank()) {
+                                    error = "还没有检测到${platform.label}的登录状态，请先在页面上完成登录。"
+                                } else {
+                                    error = null
+                                    onCaptured("${platform.cookieName}=$token")
+                                }
                             }
                         }
                     },
@@ -352,3 +377,6 @@ fun PlatformLoginScreen(
         }
     }
 }
+
+private const val CHAOXING_WEB_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
