@@ -22,7 +22,7 @@ class YuketangClient(private val http: HttpTransport = UrlConnectionTransport())
                     baseUrl + path,
                     mapOf(
                         "Accept" to "application/json",
-                        "User-Agent" to BROWSER_UA,
+                        "User-Agent" to PlatformBrowserProfiles.userAgent(SourcePlatform.YUKETANG),
                         "Cookie" to "sessionid=$sessionId",
                         "Referer" to "$baseUrl/",
                     ),
@@ -118,7 +118,4 @@ class YuketangClient(private val http: HttpTransport = UrlConnectionTransport())
         )
     }
 
-    private companion object {
-        const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 16; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
-    }
 }

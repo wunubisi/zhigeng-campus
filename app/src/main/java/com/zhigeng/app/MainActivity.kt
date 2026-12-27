@@ -169,7 +169,6 @@ fun ZhiGengApp(viewModel: ZhiGengViewModel = viewModel()) {
                     state = state,
                     onOpenTask = viewModel::openTask,
                     onDeleteTask = viewModel::deleteTask,
-                    onAddMemo = { viewModel.openAddTask() },
                 )
                 is Screen.PlatformLogin -> PlatformLoginScreen(
                     platform = current.platform,

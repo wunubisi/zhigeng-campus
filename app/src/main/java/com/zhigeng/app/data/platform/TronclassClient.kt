@@ -19,7 +19,7 @@ class TronclassClient(private val http: HttpTransport = UrlConnectionTransport()
         suspend fun request(method: String, path: String, body: String? = null): JSONObject {
             val headers = mutableMapOf(
                 "Accept" to "application/json",
-                "User-Agent" to MOBILE_UA,
+                "User-Agent" to PlatformBrowserProfiles.userAgent(SourcePlatform.TRONCLASS),
                 "Cookie" to "session=$session",
             )
             if (body != null) headers["Content-Type"] = "application/json; charset=utf-8"
@@ -116,7 +116,6 @@ class TronclassClient(private val http: HttpTransport = UrlConnectionTransport()
     }
 
     private companion object {
-        const val MOBILE_UA = "Mozilla/5.0 (Linux; Android 16; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
         const val COURSE_FIELDS = "id,name,course_code,semester,academic_year,instructors,department"
     }
 }

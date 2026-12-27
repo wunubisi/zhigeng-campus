@@ -18,7 +18,7 @@ enum class SourcePlatform(
         "https://mooc1-api.chaoxing.com", "", true,
     ),
     YUKETANG(
-        "yuketang", "雨课堂", "https://www.yuketang.cn/pc/web/login",
+        "yuketang", "雨课堂", "https://www.yuketang.cn/web/login",
         "https://changjiang.yuketang.cn/", "sessionid", true,
     ),
     TRONCLASS(
@@ -26,7 +26,7 @@ enum class SourcePlatform(
         "http://lms.tc.cqupt.edu.cn/", "session", true,
     ),
     PIGAI(
-        "pigai", "批改网", "https://www.pigai.org/",
+        "pigai", "批改网", "https://m.pigai.org/?c=m&a=login",
         "https://www.pigai.org/", "_JUKU_USER", true,
     );
 

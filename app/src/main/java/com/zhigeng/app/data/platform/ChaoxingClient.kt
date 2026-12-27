@@ -241,7 +241,7 @@ class ChaoxingClient(private val http: HttpTransport = UrlConnectionTransport())
 
     private fun dataHeaders(jar: CookieJar): Map<String, String> = buildMap {
         put("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
-        put("User-Agent", DESKTOP_UA)
+        put("User-Agent", PlatformBrowserProfiles.userAgent(SourcePlatform.CHAOXING))
         if (jar.header().isNotBlank()) put("Cookie", jar.header())
     }
 
@@ -269,8 +269,6 @@ class ChaoxingClient(private val http: HttpTransport = UrlConnectionTransport())
     private companion object {
         const val BASE_URL = "https://mooc1-api.chaoxing.com"
         const val AUTH_EXPIRED = "登录已过期，请重新连接学习通"
-        const val DESKTOP_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
         const val MAX_DETAIL_REDIRECTS = 5
         const val MAX_EXAM_PAGES = 50
         val AUTH_CODES = setOf(401, 403)

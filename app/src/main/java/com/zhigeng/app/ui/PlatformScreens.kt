@@ -1,6 +1,9 @@
 package com.zhigeng.app.ui
 
 import android.annotation.SuppressLint
+import android.graphics.Color as AndroidColor
+import android.view.MotionEvent
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -8,6 +11,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.zhigeng.app.data.platform.CookieJar
+import com.zhigeng.app.data.platform.PlatformBrowserProfiles
 import com.zhigeng.app.data.platform.PlatformRules
 import com.zhigeng.app.data.platform.SourcePlatform
 import com.zhigeng.app.domain.Formats
@@ -261,48 +266,114 @@ fun PlatformLoginScreen(
 ) {
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
     var error by remember { mutableStateOf<String?>(null) }
+    var chaoxingQrMode by remember(platform) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Paper),
     ) {
         ZGTopBar(title = "连接${platform.label}", onBack = onBack)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = "在下面的官方页面完成登录，再回到这里确认。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkMuted,
-            )
+        if (platform == SourcePlatform.CHAOXING) {
+            // 学习通手机页默认只露出账号登录，扫码视图藏在页面自己的 loginType(0) 里。
+            // 给用户一个看得见的入口；切换只调用官方页面自带的切换函数，不伪造或改写登录逻辑。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "学习通登录",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = {
+                        chaoxingQrMode = true
+                        webViewHolder[0]?.let { switchChaoxingLoginMode(it, qr = true) }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Text(
+                        text = "扫码登录",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (chaoxingQrMode) Forest else InkMuted,
+                        fontWeight = if (chaoxingQrMode) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        chaoxingQrMode = false
+                        webViewHolder[0]?.let { switchChaoxingLoginMode(it, qr = false) }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Text(
+                        text = "账号登录",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (!chaoxingQrMode) Forest else InkMuted,
+                        fontWeight = if (!chaoxingQrMode) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
         }
-        Surface(
+        // 登录页单独占满剩余空间：不嵌在滚动容器或 Surface 里，让 WebView 自己处理拖动与双指缩放。
+        // 容器只负责裁切圆角和边框，底部操作区保持独立，账号、二维码输入区不会被遮住。
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = PureWhite,
-            border = BorderStroke(1.dp, Hairline),
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(PureWhite)
+                .border(1.dp, Hairline, RoundedCornerShape(18.dp)),
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
                     WebView(context).apply {
+                        setBackgroundColor(AndroidColor.WHITE)
+                        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                        isClickable = true
+                        isFocusable = true
+                        isFocusableInTouchMode = true
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        if (platform == SourcePlatform.CHAOXING) {
-                            settings.userAgentString = CHAOXING_WEB_UA
-                            settings.useWideViewPort = true
-                            settings.loadWithOverviewMode = true
+                        // 官方移动版页面把二维码、输入框和提交按钮放在可滚动的单栏里；
+                        // 同步客户端仍按 PlatformBrowserProfiles.userAgent 发请求。
+                        settings.userAgentString = PlatformBrowserProfiles.loginUserAgent(platform)
+                        // 按移动版 viewport 铺满，页面比窗口高时由 WebView 滚动；仍保留双指缩放。
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        settings.setSupportZoom(true)
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                        settings.textZoom = 100
+                        // 页面内容比窗口高时由 WebView 自己滚动；手势直接交给 WebView，父容器不拦截。
+                        setOnTouchListener { view, event ->
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                                    view.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
+                            false
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        webViewClient = WebViewClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                if (platform == SourcePlatform.YUKETANG && !url.isNullOrBlank() && url.contains("yuketang.cn")) {
+                                    view?.let { injectYuketangMobileFit(it) }
+                                }
+                            }
+                        }
                         webChromeClient = WebChromeClient()
                         loadUrl(platform.loginUrl)
                         webViewHolder[0] = this
@@ -378,5 +449,34 @@ fun PlatformLoginScreen(
     }
 }
 
-private const val CHAOXING_WEB_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+private fun switchChaoxingLoginMode(webView: WebView, qr: Boolean) {
+    val mode = if (qr) 0 else 1
+    val call = "(function(){try{if(typeof loginType==='function')loginType($mode)}catch(e){}})()"
+    val current = webView.url.orEmpty()
+    val onDefaultMobileLogin = current.contains("passport2.chaoxing.com/mlogin") &&
+        !current.contains("loginType=")
+    if (onDefaultMobileLogin) {
+        webView.evaluateJavascript(call, null)
+    } else {
+        // 用户已经进入验证码或机构账号页时，先回默认手机登录页，再切到目标视图。
+        webView.loadUrl(SourcePlatform.CHAOXING.loginUrl)
+        webView.postDelayed({ webView.evaluateJavascript(call, null) }, 1200)
+    }
+}
+
+private val YUKETANG_MOBILE_FIT_CSS = """
+    html,body{height:auto !important;min-height:100% !important;width:100% !important;min-width:0 !important;overflow-x:hidden !important}
+    .wrapper.J_wrapper{min-height:100vh !important;height:auto !important}
+    .wrapper-inner{width:100% !important;max-width:100vw !important;min-width:0 !important;height:auto !important;min-height:100vh !important;margin:0 !important;display:flex !important;align-items:center !important;justify-content:center !important;box-sizing:border-box !important;padding:16px 0 !important}
+    .login-box{margin:0 auto !important;flex:0 0 auto !important;width:min(416px,calc(100vw - 16px)) !important;max-width:calc(100vw - 16px) !important}
+""".trimIndent()
+
+private fun injectYuketangMobileFit(webView: WebView) {
+    // 雨课堂登录页把外层容器固定成 950px、内层高度算成 0，结果登录卡片在手机里偏到右上方。
+    // 只在雨课堂域内补一段布局兼容样式；不碰二维码、表单、登录请求或校验逻辑。
+    val css = YUKETANG_MOBILE_FIT_CSS.replace("\n", " ").replace("'", "\\'")
+    val js = "(function(){if(document.getElementById('zg-mobile-fit'))return;" +
+        "var s=document.createElement('style');s.id='zg-mobile-fit';" +
+        "s.textContent='$css';document.head.appendChild(s);})()"
+    webView.evaluateJavascript(js, null)
+}

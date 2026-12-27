@@ -227,7 +227,7 @@ private fun EmptyAssignments(
                 text = if (hasConnected) {
                     "平台已连接，但暂时没有读到作业，可以再同步一次。"
                 } else {
-                    "连接雨课堂、学在重邮或批改网，作业会自动汇总。"
+                    "连接学习通、雨课堂、学在重邮或批改网，作业会自动汇总。"
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkMuted,
@@ -469,7 +469,6 @@ fun MemoScreen(
     state: AppState,
     onOpenTask: (String) -> Unit,
     onDeleteTask: (String) -> Unit,
-    onAddMemo: () -> Unit,
 ) {
     val memos = state.tasks
         .filter { it.origin == "USER" }
@@ -514,8 +513,6 @@ fun MemoScreen(
                         }
                         Spacer(Modifier.height(16.dp))
                         Text("还没有备忘", style = MaterialTheme.typography.titleLarge, color = Ink)
-                        Spacer(Modifier.height(16.dp))
-                        PrimaryAction(text = "记一条备忘", onClick = onAddMemo, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }

@@ -22,7 +22,7 @@ class PigaiClient(private val http: HttpTransport = UrlConnectionTransport()) {
                     baseUrl + path,
                     mapOf(
                         "Accept" to "application/json",
-                        "User-Agent" to DESKTOP_UA,
+                        "User-Agent" to PlatformBrowserProfiles.userAgent(SourcePlatform.PIGAI),
                         "Referer" to "$baseUrl/index.php?c=write",
                         "Cookie" to jar.header(),
                     ),
@@ -126,7 +126,4 @@ class PigaiClient(private val http: HttpTransport = UrlConnectionTransport()) {
         return opt(key).toString().trim()
     }
 
-    private companion object {
-        const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-    }
 }
