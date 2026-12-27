@@ -1,6 +1,7 @@
 package com.zhigeng.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -38,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zhigeng.app.R
 import com.zhigeng.app.domain.Formats
 import com.zhigeng.app.model.AuditEvent
 import com.zhigeng.app.model.ChangeKind
@@ -53,22 +57,25 @@ import com.zhigeng.app.model.ProposalStatus
 import com.zhigeng.app.model.Task
 import com.zhigeng.app.model.TaskStatus
 
-/** 纸上的更正章：简洁的字标，避免在正文里堆无意义的图标。 */
+/** 一枚栖在枝头的知更鸟：与启动图标共用同一套矢量，页内与桌面一眼认得。 */
 @Composable
 fun ZhiGengMark(size: Dp = 42.dp) {
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Forest),
+            .background(ForestDeep),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "更",
-            color = Paper,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.46f).sp,
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = "知更鸟标识",
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    scaleX = 1.16f
+                    scaleY = 1.16f
+                },
         )
     }
 }
@@ -345,7 +352,7 @@ fun ProposalCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (pending && isConflicting) Color(0xFFFFFAF3) else SurfaceCream,
+            containerColor = if (pending && isConflicting) Color(0xFFFCF5E7) else SurfaceCream,
         ),
         border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),

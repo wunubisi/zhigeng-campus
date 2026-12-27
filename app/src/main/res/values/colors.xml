@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="zhigeng_paper">#F7F4EC</color>
+    <!-- 与 Compose 的 Paper 对齐，冷启动第一帧不闪回旧米白。 -->
+    <color name="zhigeng_paper">#DCE7D6</color>
+    <!-- 知更鸟图标的深林绿底，与主界面主色同色系。 -->
     <color name="zhigeng_forest">#123E35</color>
 </resources>

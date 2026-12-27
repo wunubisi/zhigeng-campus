@@ -14,23 +14,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// 知更的视觉语言：纸张、墨绿、更正章的赭色。颜色本身也在表达“通知—核对—落定”。
-val Paper = Color(0xFFF7F1E7)
-val PaperDeep = Color(0xFFEEE4D3)
-val SurfaceCream = Color(0xFFFFFCF6)
+// 知更的视觉语言：晨雾茶绿、暖米纸、森林墨绿、更正章的赭色。
+// 0.1.1 起把大面积底色加深一档并调入一点绿，减少屏上刺眼的亮白；主色 Forest 保持不变。
+val Paper = Color(0xFFDCE7D6)
+val PaperDeep = Color(0xFFC5D6C4)
+val SurfaceCream = Color(0xFFF9F6ED)
 val Ink = Color(0xFF1C2B26)
-val InkMuted = Color(0xFF5D6B63)
-val InkFaint = Color(0xFF8A948D)
+val InkMuted = Color(0xFF4C5E54)
+val InkFaint = Color(0xFF62736A)
 val Forest = Color(0xFF215A46)
 val ForestDeep = Color(0xFF153E31)
-val ForestSoft = Color(0xFFE2EEE6)
-val Ochre = Color(0xFFB96528)
+val ForestSoft = Color(0xFFD7E8DA)
+val Ochre = Color(0xFF954B1A)
 val OchreSoft = Color(0xFFFBEAD8)
-val Tidal = Color(0xFF3E6D7B)
+val Tidal = Color(0xFF386675)
 val TidalSoft = Color(0xFFE4EFF2)
-val Brick = Color(0xFFAD473B)
+val Brick = Color(0xFFA14237)
 val BrickSoft = Color(0xFFFBE8E2)
-val Hairline = Color(0xFFE5DAC8)
+val Hairline = Color(0xFFC2D2BF)
 val PureWhite = Color(0xFFFFFFFF)
 
 private val ZhiGengColors = lightColorScheme(
@@ -101,7 +102,7 @@ private val ZhiGengShapes = Shapes(
 
 @Composable
 fun ZhiGengTheme(content: @Composable () -> Unit) {
-    // 0.1 始终使用纸色浅色主题：演示场景在教室/校园户外都有足够对比度。
+    // 始终使用晨雾绿浅色主题：演示场景在教室/校园户外都有足够对比度。
     @Suppress("UNUSED_VARIABLE")
     val ignoredDark = isSystemInDarkTheme()
     MaterialTheme(
