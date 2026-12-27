@@ -2,6 +2,7 @@ package com.zhigeng.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -87,6 +88,12 @@ fun ZhiGengApp(viewModel: ZhiGengViewModel = viewModel()) {
 
     LaunchedEffect(Unit) {
         viewModel.refreshOnLaunch()
+    }
+
+    // 只有作业首页把系统返回交给桌面；平台/备忘根标签先回作业首页，
+    // 登录、详情和新建页则逐级退回进入它的页面。
+    BackHandler(enabled = viewModel.canGoBack) {
+        viewModel.back()
     }
 
     Scaffold(

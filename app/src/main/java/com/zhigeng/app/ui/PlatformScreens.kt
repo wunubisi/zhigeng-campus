@@ -383,7 +383,15 @@ fun PlatformLoginScreen(
                             ) {
                                 super.onReceivedError(view, request, error)
                                 if (platform == SourcePlatform.TRONCLASS && request?.isForMainFrame == true) {
-                                    webError = "暂时无法打开学在重邮。请先连接校园网或学校 VPN，然后点“重新加载”。"
+                                    val detail = listOfNotNull(
+                                        error?.description?.takeIf { it.isNotBlank() },
+                                        error?.errorCode?.let { "错误码 $it" },
+                                    ).joinToString(" · ")
+                                    webError = buildString {
+                                        append("暂时无法打开学在重邮")
+                                        if (detail.isNotBlank()) append("（$detail）")
+                                        append("。请确认已连接校园网或学校 VPN；如果已经连接仍失败，请检查学校 VPN 是否只代理了部分应用，然后点“重新加载”。")
+                                    }
                                 }
                             }
 

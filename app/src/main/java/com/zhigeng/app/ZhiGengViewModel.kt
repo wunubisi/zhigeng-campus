@@ -2,7 +2,6 @@ package com.zhigeng.app
 
 import android.app.Application
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -48,34 +47,32 @@ class ZhiGengViewModel(application: Application) : AndroidViewModel(application)
     private val credentialStore = PlatformCredentialStore(application)
     val state = repository.state
 
-    var screen by mutableStateOf<Screen>(Screen.Home)
+    private val history = NavigationHistory()
+
+    var screen by mutableStateOf<Screen>(history.current)
         private set
 
-    private val backStack = mutableStateListOf<Screen>(Screen.Home)
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
     val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
 
     val canGoBack: Boolean
-        get() = backStack.size > 1
+        get() = history.canGoBack
 
     fun navigate(target: Screen) {
-        if (screen == target) return
-        backStack.add(target)
-        screen = target
+        history.push(target)
+        screen = history.current
     }
 
     fun back(): Boolean {
-        if (backStack.size <= 1) return false
-        backStack.removeAt(backStack.lastIndex)
-        screen = backStack.last()
+        if (!history.back()) return false
+        screen = history.current
         return true
     }
 
     fun selectTab(target: Screen) {
         if (target !in listOf<Screen>(Screen.Home, Screen.Platforms, Screen.Memo)) return
-        backStack.clear()
-        backStack.add(target)
-        screen = target
+        history.reset(target)
+        screen = history.current
     }
 
     fun openTask(taskId: String) = navigate(Screen.TaskDetail(taskId))
@@ -176,9 +173,8 @@ class ZhiGengViewModel(application: Application) : AndroidViewModel(application)
         }
         val task = repository.createTask(title, course, dueAt, requirement)
         // 新建后直接看详情：可以把“截止时间待定/提交要求未填写”当作已知未知，而不是空着假装已完成。
-        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
-        backStack.add(Screen.TaskDetail(task.id))
-        screen = Screen.TaskDetail(task.id)
+        history.replaceTop(Screen.TaskDetail(task.id))
+        screen = history.current
         _messages.tryEmit(UiMessage("已记到备忘。"))
     }
 
@@ -192,10 +188,9 @@ class ZhiGengViewModel(application: Application) : AndroidViewModel(application)
     fun submitNotice(taskId: String, sourceLabel: String, body: String) {
         when (val result = repository.addNotice(taskId, sourceLabel, body)) {
             is AddNoticeResult.Added -> {
-                backStack.clear()
-                backStack.add(Screen.Home)
-                backStack.add(Screen.Inbox)
-                screen = Screen.Inbox
+                history.reset(Screen.Home)
+                history.push(Screen.Inbox)
+                screen = history.current
                 _messages.tryEmit(UiMessage("已放进待确认收件箱；当前任务还没有被改动。"))
             }
             is AddNoticeResult.Ignored -> _messages.tryEmit(UiMessage(result.message))
